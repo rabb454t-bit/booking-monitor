@@ -1,0 +1,73 @@
+name: Booking check
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'publish = post new bookings to Telegram; dry-run = show only, no posts, no state change'
+        type: choice
+        options: [publish, dry-run]
+        default: publish
+
+permissions:
+  contents: read
+  id-token: write   # GitHub OIDC token -> verified by the booking-relay Cloudflare Worker (no stored secret)
+
+concurrency:
+  group: booking-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: America/New_York
+      PYTHONUNBUFFERED: '1'
+      BOOKING_RELAY_URL: https://booking-relay.rabb454t.workers.dev
+      BOOKING_MONITOR_PUBLISH_URL: https://booking-relay.rabb454t.workers.dev/publish
+      BOOKING_MONITOR_OIDC_AUDIENCE: booking-relay
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: System deps (pdftotext)
+        run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+
+      - name: Decode placeholder photos
+        run: for f in placeholders/*.jpg.b64; do base64 -d "$f" > "${f%.b64}"; done
+
+      - name: Pull state from Cloudflare KV
+        id: pull
+        run: python3 state_sync.py pull
+
+      - name: Check bookings
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "dry-run" ]; then
+            python3 check_bookings.py --dry-run
+          else
+            python3 check_bookings.py --publish
+          fi
+
+      - name: Push state to Cloudflare KV
+        if: always() && steps.pull.outcome == 'success'
+        run: python3 state_sync.py push
+
+      - name: Run summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY" || true
+          import json, pathlib
+          p = pathlib.Path("last_run_status.json")
+          if not p.exists():
+              print("No run status written (dry-run or early failure)."); raise SystemExit
+          d = json.loads(p.read_text())
+          rows = d.get("counties", [])
+          bad = [r for r in rows if not r.get("ok")]
+          posted = sum(int(r.get("posted") or 0) for r in rows)
+          print(f"### Booking check {d.get('checked_at')}\n")
+          print(f"- counties: {len(rows)} ({len(bad)} errors) · posted: {posted} · fetch {d.get('fetch_seconds')}s\n")
+          for r in bad:
+              print(f"- ❌ {r.get('slug')}: {str(r.get('error'))[:160]}")
+          PY
