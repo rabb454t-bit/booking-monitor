@@ -1,0 +1,2 @@
+# The booking monitor uses only the Python standard library (Python 3.10+).
+# System dependency: poppler-utils (pdftotext) for PDF rosters — installed by the workflow if missing.

@@ -1,0 +1,18 @@
+# secrets — never commit
+publish_secret
+*.secret
+.env
+# runtime state lives in Cloudflare KV (booking-relay), not git
+state.json
+state.json.*
+wc_cache/
+.state_hashes.json
+last_run_status.json
+last_publish_test.json
+logs/
+*.log
+# generated / backups
+placeholders/*.jpg
+*.bak*
+__pycache__/
+*.pyc
