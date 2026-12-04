@@ -14,10 +14,13 @@ GitHub Actions (cron */30, workflow_dispatch)
   └─ state_sync.py push   PUT  booking-relay/state/…   (only if changed; previous kept at <key>.prev)
 ```
 
-* **No secrets in GitHub.** The workflow requests a short-lived GitHub OIDC token (`id-token: write`,
+* **No secrets in GitHub for the check.** The booking-check workflow requests a short-lived GitHub OIDC token (`id-token: write`,
   audience `booking-relay`). The relay verifies its signature against GitHub's JWKS and requires
   repository `rabb454t-bit/booking-monitor` (+ repository id) and ref `refs/heads/main`.
   The press-bot `PUBLISH_SECRET` lives only as a Cloudflare secret on the relay.
+* **Automatic Worker deployments.** Pushes to `relay/` (or the deploy workflow) trigger `.github/workflows/deploy-relay.yml`,
+  which runs `wrangler deploy` via the official Cloudflare action. Requires the `CLOUDFLARE_API_TOKEN` secret
+  (Workers Scripts Edit permission) in the repo settings. Account ID is hard-coded.
 * **No backfill floods.** `state_sync.py pull` fails the job if state can't be loaded (or has < 50 counties);
   `check_bookings.py` aborts before any state change if publishing isn't ready; the relay refuses a state
   write that drops >10% of counties. Per-county cap 12 / global cap 45 posts per run still apply.
@@ -25,8 +28,9 @@ GitHub Actions (cron */30, workflow_dispatch)
 
 ## Manual run
 Actions → *Booking check* → *Run workflow* (`publish` or `dry-run`).
+Actions → *Deploy booking-relay Worker* → *Run workflow* (after adding the token secret).
 
 ## Files
 `check_bookings.py` (entry), `counties*.py` (county adapters, stdlib only), `publish.py`, `gha_auth.py`,
 `state_sync.py`, `config.json` (channel + bot username), `certs/` (pinned public intermediates),
-`placeholders/*.jpg.b64` (decoded at run time), `relay/worker.js` (source of the `booking-relay` Worker).
+`placeholders/*.jpg.b64` (decoded at run time), `relay/worker.js` + `relay/wrangler.toml` (source of the `booking-relay` Worker).
