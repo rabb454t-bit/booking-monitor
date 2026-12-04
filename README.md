@@ -1,6 +1,6 @@
 # booking-monitor
 
-Checks ~111 public county jail booking rosters every 30 minutes and posts **new** bookings to the
+Checks 134 public county jail booking rosters every 30 minutes and posts **new** bookings to the
 🅿️ BONDING LIST Telegram channel. Runs on **GitHub Actions** (`.github/workflows/booking-check.yml`)
 with state and publishing handled by the **`booking-relay` Cloudflare Worker** — no Grok Bot usage.
 
@@ -23,8 +23,15 @@ GitHub Actions (cron */30, workflow_dispatch)
   (Workers Scripts Edit permission) in the repo settings. Account ID is hard-coded.
 * **No backfill floods.** `state_sync.py pull` fails the job if state can't be loaded (or has < 50 counties);
   `check_bookings.py` aborts before any state change if publishing isn't ready; the relay refuses a state
-  write that drops >10% of counties. Per-county cap 12 / global cap 45 posts per run still apply.
+  write that drops >10% of counties. A county's first successful run auto-seeds (records current bookings, posts nothing),
+  so newly added counties never backfill. Per-county cap 12 / global cap 45 posts per run still apply.
 * `concurrency: booking-check` keeps runs from overlapping.
+
+## Counties
+134 total. Adapters: `counties.py` (Lee, Polk, Orange, Iron, Bexar), `counties_more.py` (FL/GA/IN), `counties_tx.py` (TX),
+`counties_wc.py` (OR/WA/CA), `counties_mt.py` (AZ/NM), `counties_mwse.py` (Midwest/Southeast Zuercher + New World),
+`counties_mne.py` (BM-9: CO, MT, ME, NH Zuercher; KS WordPress + sheriff-platform rosters; Dickinson KS New World;
+Ada + Bonner ID; Salt Lake + Weber UT; Mayes + Oklahoma County OK).
 
 ## Manual run
 Actions → *Booking check* → *Run workflow* (`publish` or `dry-run`).

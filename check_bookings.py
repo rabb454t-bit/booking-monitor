@@ -45,6 +45,7 @@ import counties_tx as tx  # noqa: E402
 import counties_wc as wc  # noqa: E402
 import counties_mt as mt  # noqa: E402
 import counties_mwse as mwse  # noqa: E402
+import counties_mne as mne  # noqa: E402
 from publish import (
     is_ready as publish_is_ready,
     placeholder_base64,
@@ -349,8 +350,8 @@ def custody_label(text: str) -> str:
 # --------------------------------------------------------------------------- county registry
 
 ORIGINAL_COUNTIES = ["lee", "polk", "orange", "iron", "bexar"]
-EXTRA_FETCHERS = {**more.FETCHERS, **tx.FETCHERS, **wc.FETCHERS, **mt.FETCHERS, **mwse.FETCHERS}
-ALL_COUNTIES = ORIGINAL_COUNTIES + more.NEW_COUNTIES + tx.NEW_COUNTIES + wc.NEW_COUNTIES + mt.NEW_COUNTIES + mwse.NEW_COUNTIES
+EXTRA_FETCHERS = {**more.FETCHERS, **tx.FETCHERS, **wc.FETCHERS, **mt.FETCHERS, **mwse.FETCHERS, **mne.FETCHERS}
+ALL_COUNTIES = ORIGINAL_COUNTIES + more.NEW_COUNTIES + tx.NEW_COUNTIES + wc.NEW_COUNTIES + mt.NEW_COUNTIES + mwse.NEW_COUNTIES + mne.NEW_COUNTIES
 COUNTY_INFO = {
     "lee": {"label": "Lee County, FL", "source": "Lee County Sheriff Public Roster", "photos": "mugshot (base64)", "age": "DOB→age"},
     "polk": {"label": "Polk County, FL", "source": cty.POLK_SOURCE, "photos": "mugshot (photo URL)", "age": "DOB→age"},
@@ -363,6 +364,7 @@ COUNTY_INFO.update(tx.INFO)
 COUNTY_INFO.update(wc.INFO)
 COUNTY_INFO.update(mt.INFO)
 COUNTY_INFO.update(mwse.INFO)
+COUNTY_INFO.update(mne.INFO)
 PUBLISH_DELAY_SEC = 3.2  # stay well under Telegram's ~20 posts/min channel limit
 MAX_NEW_PER_COUNTY = 12  # flood guard: older extras are marked seen without posting
 MAX_NEW_PER_RUN = 45  # global cap across all counties, newest first; extras stay UNSEEN and post next run
@@ -613,7 +615,7 @@ def county_block_view(state: dict[str, Any], slug: str) -> dict[str, Any]:
 
 
 def county_timeout(slug: str) -> int:
-    return ORIGINAL_TIMEOUTS.get(slug) or more.TIMEOUTS.get(slug) or tx.TIMEOUTS.get(slug) or wc.TIMEOUTS.get(slug) or mt.TIMEOUTS.get(slug) or mwse.TIMEOUTS.get(slug, more.DEFAULT_TIMEOUT)
+    return ORIGINAL_TIMEOUTS.get(slug) or more.TIMEOUTS.get(slug) or tx.TIMEOUTS.get(slug) or wc.TIMEOUTS.get(slug) or mt.TIMEOUTS.get(slug) or mwse.TIMEOUTS.get(slug) or mne.TIMEOUTS.get(slug, more.DEFAULT_TIMEOUT)
 
 
 def sort_dt(item: dict[str, Any]) -> datetime:
@@ -676,7 +678,7 @@ def photo_mix(items: list[dict[str, Any]], slug: str = "") -> str:
 # --------------------------------------------------------------------------- CLI
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Check recent county jail bookings across all enabled counties (FL, GA, IN, TX, UT, OR, WA, CA, AZ, NM, AL, AR, LA, NC, SC, TN, IA, IL, KS, MI, MN, MO, NE, OH, SD, WI).")
+    parser = argparse.ArgumentParser(description="Check recent county jail bookings across all enabled counties (FL, GA, IN, TX, UT, OR, WA, CA, AZ, NM, AL, AR, LA, NC, SC, TN, IA, IL, KS, MI, MN, MO, NE, OH, SD, WI, CO, MT, ID, OK, ME, NH).")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sample", action="store_true", help="Print the most recent bookings per county; no state change, never publishes.")
     mode.add_argument("--dry-run", action="store_true", help="Show which bookings would be posted as new; no state change, never publishes.")

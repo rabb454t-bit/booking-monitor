@@ -264,7 +264,8 @@ def _newworld_fetcher(slug: str) -> Callable[..., list[dict[str, Any]]]:
 
 
 def make_newworld_fetcher(slug: str, label: str, base: str, tz: ZoneInfo, source: str,
-                          cafile: str | None = None, loose_bno: bool = False) -> Callable[..., list[dict[str, Any]]]:
+                          cafile: str | None = None, loose_bno: bool = False,
+                          detail_bno: bool = False) -> Callable[..., list[dict[str, Any]]]:
     """Generic New World fetcher; cafile adds an extra trusted CA (e.g. a missing intermediate) — verification stays strict."""
     op = None
     if cafile:
@@ -293,6 +294,9 @@ def make_newworld_fetcher(slug: str, label: str, base: str, tz: ZoneInfo, source
                 mb = re.search(r'<td class="ChargeBond">\s*(\d{4}-\d{4,})\s*</td>', blk)
                 dm = re.search(r"-?(\d+)$", person["href"])
                 bno = mb.group(1) if mb else (f"D{dm.group(1)}-{booked.strftime('%Y%m%d')}" if dm and booked else "")
+            if not bno and detail_bno and booked:  # Dickinson KS: no booking number published -> detail id + booking date
+                dm = re.search(r"-?(\d+)$", person["href"])
+                bno = f"D{dm.group(1)}-{booked.strftime('%Y%m%d')}" if dm else ""
             if not bno or not in_window(booked, now, hours):
                 continue
             released = bool(_nw_field(blk, "ReleaseDate"))
