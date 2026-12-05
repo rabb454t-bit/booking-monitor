@@ -7,7 +7,7 @@ with state and publishing handled by the **`booking-relay` Cloudflare Worker** �
 ## How it fits together
 
 ```
-GitHub Actions (cron */30, workflow_dispatch)
+GitHub Actions (self-chaining workflow_dispatch every ~30 min + cron */30 backup + Cloudflare watchdog)
   ├─ state_sync.py pull   GET  booking-relay/state/{state,wc_stale_ids}   (Cloudflare KV: booking-monitor-state)
   ├─ check_bookings.py --publish
   │     └─ publish.py     POST booking-relay/publish  ──service binding──▶ press-bot /publish ──▶ Telegram
@@ -25,7 +25,16 @@ GitHub Actions (cron */30, workflow_dispatch)
   `check_bookings.py` aborts before any state change if publishing isn't ready; the relay refuses a state
   write that drops >10% of counties. A county's first successful run auto-seeds (records current bookings, posts nothing),
   so newly added counties never backfill. Per-county cap 12 / global cap 45 posts per run still apply.
-* `concurrency: booking-check` keeps runs from overlapping.
+* `concurrency: booking-check` (on the `check` job) keeps checks from overlapping; a newer queued check replaces an older queued one.
+* **Reliable 30-minute beat.** GitHub's `schedule:` cron is best-effort (observed: runs 6-9 hours apart on this quiet repo), so
+  (1) each run's `next` job waits until ~30 min after that run started and re-dispatches the workflow itself
+  (`workflow_dispatch` with the built-in `GITHUB_TOKEN` is allowed; a guard makes chains converge to one);
+  (2) the `*/30` cron stays as a backup; (3) the `booking-relay` Worker has a `*/5` Cron Trigger watchdog that dispatches
+  the workflow if nothing is queued/running and the last run began >= 28 min ago. The watchdog needs the Worker secret
+  `GH_DISPATCH_TOKEN` (fine-grained PAT, this repo only, Actions read+write); without it the watchdog is a no-op.
+* **Photos.** Every post is a photo message. Real mugshot bytes (downloaded on the runner) when Telegram can take them,
+  otherwise the sex-matched anonymous silhouette. A failed mugshot send falls back to the silhouette (never text-only);
+  the run log ends with a `PHOTO REPORT`.
 
 ## Counties
 134 total. Adapters: `counties.py` (Lee, Polk, Orange, Iron, Bexar), `counties_more.py` (FL/GA/IN), `counties_tx.py` (TX),

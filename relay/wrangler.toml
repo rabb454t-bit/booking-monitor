@@ -4,3 +4,6 @@ compatibility_date = "2026-12-03"
 
 # Bindings are managed in the Cloudflare dashboard / via API
 # STATE_KV, PRESS service binding, secrets (PUBLISH_SECRET, etc.) stay on the Worker
+
+[triggers]
+crons = ["*/5 * * * *"]

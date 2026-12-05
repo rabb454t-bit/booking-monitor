@@ -10,6 +10,7 @@
  *   GET  /state/<key>    -> KV value (keys: state, wc_stale_ids)
  *   PUT  /state/<key>    -> validated write; previous value kept at <key>.prev; refuses a "state" that drops
  *                           more than 10% of counties (anti-wipe) unless X-Force: 1 with the admin secret.
+ * Cron: watchdog every 5 min -> workflow_dispatch of booking-check.yml if it is idle (needs secret GH_DISPATCH_TOKEN).
  * Bindings: STATE_KV (KV booking-monitor-state), PRESS (service -> press-bot), PUBLISH_SECRET (secret),
  *           GH_REPOSITORY, GH_REPOSITORY_ID, GH_REF, OIDC_AUDIENCE (plain text).
  */
@@ -124,7 +125,33 @@ async function handleState(request, env, key, auth) {
   return json(200, { ok: true, key, bytes: text.length });
 }
 
+// ---- Watchdog: keeps the GitHub Actions booking check on a 30-minute beat -------------------------------
+// GitHub's own `schedule:` cron is best-effort (hours late on quiet repos). This Cron Trigger (see wrangler.toml)
+// re-dispatches booking-check.yml when nothing is queued/running and the last run began >= 28 min ago.
+// Needs the Worker secret GH_DISPATCH_TOKEN (fine-grained PAT: this repo only, Actions: read+write). No secret => no-op.
+const GH_API = "https://api.github.com";
+async function watchdog(env) {
+  if (!env.GH_DISPATCH_TOKEN) return { skipped: "no GH_DISPATCH_TOKEN secret" };
+  const repo = env.GH_REPOSITORY, wf = "booking-check.yml";
+  const h = { Authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "booking-relay-watchdog" };
+  const r = await fetch(`${GH_API}/repos/${repo}/actions/workflows/${wf}/runs?per_page=5`, { headers: h });
+  if (!r.ok) return { error: `list runs HTTP ${r.status}` };
+  const runs = (await r.json()).workflow_runs || [];
+  if (runs.some((x) => x.status !== "completed")) return { skipped: "a run is queued or in progress" };
+  const last = runs[0] && Date.parse(runs[0].created_at);
+  if (last && Date.now() - last < 28 * 60_000) return { skipped: "last run is recent" };
+  const d = await fetch(`${GH_API}/repos/${repo}/actions/workflows/${wf}/dispatches`, {
+    method: "POST", headers: { ...h, "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: env.GH_REF.replace(/^refs\/heads\//, ""), inputs: { mode: "publish" } }),
+  });
+  return d.status === 204 ? { dispatched: true } : { error: `dispatch HTTP ${d.status}` };
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    try { console.log(JSON.stringify({ event: "watchdog", ...(await watchdog(env)) })); }
+    catch (e) { console.log(JSON.stringify({ event: "watchdog", error: String(e && e.message || e) })); }
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";

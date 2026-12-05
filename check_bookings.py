@@ -504,29 +504,132 @@ def photo_for(item: dict[str, Any]) -> dict[str, Any]:
     return resolve_photo_for_booking(rec, use_placeholder=True)
 
 
+PHOTO_STATS: dict[str, int] = {"mugshot": 0, "placeholder": 0, "mugshot_to_placeholder": 0, "retried": 0, "failed": 0}
+PHOTO_LOG: list[str] = []  # compact per-post photo outcomes, printed once at the end of the run
+
+
+def _image_dims(raw: bytes) -> tuple[int, int] | None:
+    """(width, height) of a JPEG/PNG, or None if it can't be read."""
+    import struct
+    try:
+        if raw[:8] == b"\x89PNG\r\n\x1a\n":
+            w, h = struct.unpack(">II", raw[16:24])
+            return w, h
+        i = 2
+        while i + 9 < len(raw):
+            if raw[i] != 0xFF:
+                i += 1
+                continue
+            m = raw[i + 1]
+            if m in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                h, w = struct.unpack(">HH", raw[i + 5:i + 9])
+                return w, h
+            i += 2 + struct.unpack(">H", raw[i + 2:i + 4])[0]
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _telegram_accepts(b64: str) -> bool:
+    """Cheap pre-check of Telegram sendPhoto limits (<=10 MB, w+h<=10000, ratio<=20); a failure means 'use placeholder'."""
+    import base64
+    try:
+        raw = base64.b64decode(b64)
+    except Exception:  # noqa: BLE001
+        return False
+    if not (800 <= len(raw) <= 9_500_000):
+        return False
+    dims = _image_dims(raw)
+    if dims is None:
+        return False
+    w, h = dims
+    return w >= 20 and h >= 20 and w + h <= 10000 and max(w, h) / min(w, h) <= 20
+
+
+def _download_image_b64(url: str) -> str | None:
+    """Fetch a mugshot URL on the runner (browser-like headers) and return base64, or None."""
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+            "Accept": "image/*,*/*;q=0.5",
+        })
+        with urllib.request.urlopen(req, timeout=25, context=ssl.create_default_context()) as resp:
+            return cty.image_b64_from_bytes(resp.read(10_000_000))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _publish_ok(result: dict[str, Any]) -> bool:
+    """False only on an explicit failure signal from the relay (ok != true, or it degraded to text-only)."""
+    body = result.get("body") or {}
+    return isinstance(body, dict) and body.get("ok") is True and not body.get("photo_failed")
+
+
+def _has_photo_echo(result: dict[str, Any]) -> bool:
+    """Telegram echoes a `photo` array only for real photo messages; used for the end-of-run report only."""
+    tg = (result.get("body") or {}).get("telegram_result") or {}
+    msg = tg.get("photo", tg) if isinstance(tg, dict) else {}
+    r = msg.get("result") if isinstance(msg, dict) else None
+    return bool(isinstance(r, dict) and r.get("photo"))
+
+
+def _send(text: str, b64: str, deep_id: str) -> dict[str, Any]:
+    """publish_post with one retry on Telegram flood-wait (429) / transient 5xx. Raises if it still fails."""
+    for attempt in (1, 2):
+        try:
+            result = publish_post(text=text, photo_base64=b64, booking_id=deep_id)
+            if not _publish_ok(result):
+                raise RuntimeError(f"relay did not confirm a photo message: {str(result.get('body'))[:200]}")
+            return result
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc)
+            if attempt == 2:
+                raise
+            m = re.search(r"retry_after\D{0,5}(\d+)", msg)
+            transient = bool(m) or "429" in msg or re.search(r"HTTP 5\d\d", msg) is not None
+            if not transient:
+                raise
+            PHOTO_STATS["retried"] += 1
+            time.sleep(min(int(m.group(1)) + 1 if m else 5, 40))
+    raise RuntimeError("unreachable")
+
+
 def publish_item(item: dict[str, Any], *, no_photo: bool) -> tuple[dict[str, Any], str]:
-    """Send one booking to /publish; falls back to an anonymous silhouette if a mugshot fails."""
+    """Send one booking to /publish. ALWAYS a photo message: real mugshot if it is usable, else the
+    sex-matched anonymous silhouette (guaranteed fallback). Mugshot URLs are fetched here, on the runner,
+    and sent as bytes — the relay never hot-links and never degrades to a text-only post."""
     deep_id = f"{item['county']}_{item['id']}"
     if no_photo:
         return publish_post(text=build_post(item), booking_id=deep_id), "text only"
-    info = photo_for(item)
-    text = build_post(item, placeholder=info["used_placeholder"])
+    sex = item.get("sex") or "unknown"
+    b64 = item.get("image_b64")
+    if not b64 and item.get("image_url"):
+        b64 = _download_image_b64(str(item["image_url"]))
+    if b64 and _telegram_accepts(b64):
+        try:
+            result = _send(build_post(item, placeholder=False), b64, deep_id)
+            PHOTO_STATS["mugshot"] += 1
+            PHOTO_LOG.append(f"{deep_id}: mugshot" + ("" if _has_photo_echo(result) else " (no photo echo?)"))
+            return result, "mugshot"
+        except Exception as exc:  # noqa: BLE001
+            print(f"warning: mugshot failed for {deep_id} ({str(exc)[:160]}); sending anonymous placeholder", file=sys.stderr)
+            PHOTO_STATS["mugshot_to_placeholder"] += 1
+            PHOTO_LOG.append(f"{deep_id}: mugshot FAILED -> placeholder")
+    elif b64:
+        print(f"warning: mugshot for {deep_id} not Telegram-compatible; sending anonymous placeholder", file=sys.stderr)
+        PHOTO_STATS["mugshot_to_placeholder"] += 1
+        PHOTO_LOG.append(f"{deep_id}: mugshot unusable -> placeholder")
+    fb = resolve_photo_for_booking({"image": None, "sex": sex}, use_placeholder=True)
     try:
-        if info["kind"] == "url":
-            return publish_post(text=text, photo_url=info["photo_url"], booking_id=deep_id), "photo URL"
-        result = publish_post(text=text, photo_base64=info["photo_base64"], booking_id=deep_id)
-        return result, ("mugshot" if info["kind"] == "mugshot" else f"placeholder:{info['sex_key']}")
-    except Exception as exc:  # noqa: BLE001
-        if info.get("used_placeholder"):
-            raise
-        fb = resolve_photo_for_booking(
-            {"image": None, "sex": item.get("sex") or "unknown"}, use_placeholder=True
-        )
-        print(f"warning: photo failed for {deep_id} ({exc}); sent anonymous placeholder", file=sys.stderr)
-        result = publish_post(
-            text=build_post(item, placeholder=True), photo_base64=fb["photo_base64"], booking_id=deep_id
-        )
-        return result, f"placeholder:{fb['sex_key']} (fallback)"
+        result = _send(build_post(item, placeholder=True), fb["photo_base64"], deep_id)
+    except Exception:
+        PHOTO_STATS["failed"] += 1
+        PHOTO_LOG.append(f"{deep_id}: placeholder FAILED (not posted; retried next run)")
+        raise
+    PHOTO_STATS["placeholder"] += 1
+    if not _has_photo_echo(result):
+        PHOTO_LOG.append(f"{deep_id}: placeholder (no photo echo?)")
+    return result, f"placeholder:{fb['sex_key']}"
 
 
 # --------------------------------------------------------------------------- state
@@ -842,6 +945,12 @@ def main(argv: list[str] | None = None) -> int:
                 record_seen(block, item, run_iso)
             block["last_run_at"] = run_iso
             state_dirty = True
+
+    if publishing and (sum(PHOTO_STATS.values()) or PHOTO_LOG):
+        print(f"\nPHOTO REPORT: {PHOTO_STATS}")
+        for line in PHOTO_LOG:
+            if "->" in line or "FAILED" in line or "echo" in line:
+                print(f"  {line}")
 
     if state_dirty:
         state["last_run_at"] = run_iso
