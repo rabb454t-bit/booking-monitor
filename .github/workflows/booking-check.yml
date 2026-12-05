@@ -13,16 +13,19 @@ on:
 
 permissions:
   contents: read
+  actions: write    # lets the `next` job re-dispatch this workflow (GITHUB_TOKEN workflow_dispatch is allowed)
   id-token: write   # GitHub OIDC token -> verified by the booking-relay Cloudflare Worker (no stored secret)
-
-concurrency:
-  group: booking-check
-  cancel-in-progress: false
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Only one check at a time; a newer queued check replaces an older queued one (never piles up).
+    concurrency:
+      group: booking-check
+      cancel-in-progress: false
+    outputs:
+      started: ${{ steps.t.outputs.started }}
     env:
       TZ: America/New_York
       PYTHONUNBUFFERED: '1'
@@ -30,6 +33,9 @@ jobs:
       BOOKING_MONITOR_PUBLISH_URL: https://booking-relay.rabb454t.workers.dev/publish
       BOOKING_MONITOR_OIDC_AUDIENCE: booking-relay
     steps:
+      - id: t
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v5
 
       - name: System deps (pdftotext)
@@ -71,3 +77,43 @@ jobs:
           for r in bad:
               print(f"- ❌ {r.get('slug')}: {str(r.get('error'))[:160]}")
           PY
+
+  # GitHub's `schedule:` cron is best-effort and, on a quiet repo, often runs hours late or not at all.
+  # So each run also schedules the next one: wait until ~30 min after this run started, then re-dispatch
+  # via workflow_dispatch. (The cron above stays as a backup; the Cloudflare watchdog in relay/ is a third.)
+  # This job has no concurrency group, so waiting here never blocks the next `check`.
+  next:
+    needs: check
+    if: ${{ always() && github.ref == 'refs/heads/main' && needs.check.result != 'cancelled' && needs.check.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Wait, then dispatch the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          STARTED: ${{ needs.check.outputs.started }}
+          INTERVAL: '1800'
+        run: |
+          set -u
+          now=$(date +%s)
+          if [ -z "${STARTED:-}" ]; then echo "check job never started - not dispatching"; exit 0; fi
+          wake=$((STARTED + INTERVAL))
+          if [ "$wake" -gt "$now" ]; then
+            echo "sleeping $((wake - now))s until the next slot"; sleep $((wake - now))
+          fi
+          api="https://api.github.com/repos/$REPO"
+          hdr=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          # Chain guard: if a NEWER run of this workflow already exists (cron, manual, or another chain), it carries the
+          # baton - skip, so chains converge to one instead of multiplying. Older runs always yield to newer ones.
+          mine=$(curl -fsS "${hdr[@]}" "$api/actions/runs/$RUN_ID" | python3 -c 'import sys,json; print(json.load(sys.stdin)["created_at"])')
+          newer=$(curl -fsS "${hdr[@]}" "$api/actions/workflows/booking-check.yml/runs?per_page=30" | MINE="$mine" RUN_ID="$RUN_ID" python3 -c '
+          import sys, json, os
+          mine, me = os.environ["MINE"], int(os.environ["RUN_ID"])
+          runs = json.load(sys.stdin)["workflow_runs"]
+          print(sum(1 for r in runs if r["id"] != me and r["created_at"] > mine))
+          ')
+          if [ "$newer" != "0" ]; then echo "a newer run already exists ($newer) - not dispatching"; exit 0; fi
+          curl -fsS -X POST "${hdr[@]}" "$api/actions/workflows/booking-check.yml/dispatches" -d '{"ref":"main","inputs":{"mode":"publish"}}'
+          echo "dispatched next booking-check run"
