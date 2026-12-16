@@ -47,6 +47,7 @@ import counties_mt as mt  # noqa: E402
 import counties_mwse as mwse  # noqa: E402
 import counties_mne as mne  # noqa: E402
 import counties_p300 as p300  # noqa: E402
+import counties_p300b2 as b2  # noqa: E402
 from publish import (
     is_ready as publish_is_ready,
     placeholder_base64,
@@ -351,8 +352,8 @@ def custody_label(text: str) -> str:
 # --------------------------------------------------------------------------- county registry
 
 ORIGINAL_COUNTIES = ["lee", "polk", "orange", "iron", "bexar"]
-EXTRA_FETCHERS = {**more.FETCHERS, **tx.FETCHERS, **wc.FETCHERS, **mt.FETCHERS, **mwse.FETCHERS, **mne.FETCHERS, **p300.FETCHERS}
-ALL_COUNTIES = ORIGINAL_COUNTIES + more.NEW_COUNTIES + tx.NEW_COUNTIES + wc.NEW_COUNTIES + mt.NEW_COUNTIES + mwse.NEW_COUNTIES + mne.NEW_COUNTIES + p300.NEW_COUNTIES
+EXTRA_FETCHERS = {**more.FETCHERS, **tx.FETCHERS, **wc.FETCHERS, **mt.FETCHERS, **mwse.FETCHERS, **mne.FETCHERS, **p300.FETCHERS, **b2.FETCHERS}
+ALL_COUNTIES = ORIGINAL_COUNTIES + more.NEW_COUNTIES + tx.NEW_COUNTIES + wc.NEW_COUNTIES + mt.NEW_COUNTIES + mwse.NEW_COUNTIES + mne.NEW_COUNTIES + p300.NEW_COUNTIES + b2.NEW_COUNTIES
 COUNTY_INFO = {
     "lee": {"label": "Lee County, FL", "source": "Lee County Sheriff Public Roster", "photos": "mugshot (base64)", "age": "DOB→age"},
     "polk": {"label": "Polk County, FL", "source": cty.POLK_SOURCE, "photos": "mugshot (photo URL)", "age": "DOB→age"},
@@ -367,6 +368,7 @@ COUNTY_INFO.update(mt.INFO)
 COUNTY_INFO.update(mwse.INFO)
 COUNTY_INFO.update(mne.INFO)
 COUNTY_INFO.update(p300.INFO)
+COUNTY_INFO.update(b2.INFO)
 PUBLISH_DELAY_SEC = 3.2  # stay well under Telegram's ~20 posts/min channel limit
 MAX_NEW_PER_COUNTY = 12  # flood guard: older extras are marked seen without posting
 MAX_NEW_PER_RUN = 45  # global cap across all counties, newest first; extras stay UNSEEN and post next run
@@ -720,7 +722,7 @@ def county_block_view(state: dict[str, Any], slug: str) -> dict[str, Any]:
 
 
 def county_timeout(slug: str) -> int:
-    return ORIGINAL_TIMEOUTS.get(slug) or more.TIMEOUTS.get(slug) or tx.TIMEOUTS.get(slug) or wc.TIMEOUTS.get(slug) or mt.TIMEOUTS.get(slug) or mwse.TIMEOUTS.get(slug) or mne.TIMEOUTS.get(slug) or p300.TIMEOUTS.get(slug, more.DEFAULT_TIMEOUT)
+    return ORIGINAL_TIMEOUTS.get(slug) or more.TIMEOUTS.get(slug) or tx.TIMEOUTS.get(slug) or wc.TIMEOUTS.get(slug) or mt.TIMEOUTS.get(slug) or mwse.TIMEOUTS.get(slug) or mne.TIMEOUTS.get(slug) or p300.TIMEOUTS.get(slug) or b2.TIMEOUTS.get(slug, more.DEFAULT_TIMEOUT)
 
 
 def sort_dt(item: dict[str, Any]) -> datetime:

@@ -282,6 +282,8 @@ def _rp_fetcher(slug: str, label: str, base: str, variant: str) -> Callable[...,
             bond = bond_sum(r["bonds"])
             note = hold_flag(" ".join(charges), r.get("holding_agency") or "", r.get("arresting_agency") or "")
             img = r.get("image_url") or ""
+            if img and not img.startswith("http"):  # some sites (e.g. DeKalb AL) link mugshots by relative path
+                img = urllib.parse.urljoin(base + "/", img)
             photo = img if img.startswith("http") and not _BAD_IMG.search(img) else None
             items.append(make_item(
                 county=slug, county_label=label, source_label=source, raw_id=bno,
