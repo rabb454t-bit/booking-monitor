@@ -1,4 +1,10 @@
-[... earlier output omitted: 7 lines, 343 characters dropped from the start ...]
+#!/usr/bin/env python3
+"""Multi-county jail booking monitor (Lee FL, Polk FL, Orange FL, Iron UT, Bexar TX).
+
+Fetches recent public jail bookings from each county's public roster, filters strictly
+to the last N hours, and formats spaced-out, emoji Telegram channel updates. Each county
+ is isolated: one site failing never blocks the others.
+
 Usage:
   python3 check_bookings.py --sample          # print recent posts; do not update state
   python3 check_bookings.py --dry-run         # show what would be posted as new; no state write
