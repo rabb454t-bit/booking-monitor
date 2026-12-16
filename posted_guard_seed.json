@@ -1,0 +1,138 @@
+{
+ "note": "Posted by runs #563/#564 on Dec 16 2026 while the KV state save failed (KV daily write limit); seeded so they are not re-posted",
+ "runs": [
+  563,
+  564
+ ],
+ "posted": {
+  "anderson_sc": [
+   "e04f942898"
+  ],
+  "benton_ar": [
+   "34336ef252"
+  ],
+  "brunswick_nc": [
+   "8f1d382495",
+   "1b773a773a",
+   "58309f2b00",
+   "07b1e1512d"
+  ],
+  "cherokee_sc": [
+   "4bbf26dcd3"
+  ],
+  "clackamas": [
+   "2026011312",
+   "2026011314",
+   "2026011308"
+  ],
+  "clayton": [
+   "202633901",
+   "202307472",
+   "202633899",
+   "202633898",
+   "202633897",
+   "202633900",
+   "202633903",
+   "202333271"
+  ],
+  "dekalb": [
+   "25-0418"
+  ],
+  "dunklin_mo": [
+   "19f08593b8"
+  ],
+  "escambia": [
+   "ECC26JBN015072",
+   "ECC26JBN015073"
+  ],
+  "galveston": [
+   "260005383"
+  ],
+  "iron": [
+   "70397"
+  ],
+  "jackson_mo": [
+   "6c82c2a082",
+   "5ea13d38f9",
+   "63d64a600b",
+   "924dee5228",
+   "f2bce828b2",
+   "8913caa4d8",
+   "f065d8e3b4",
+   "7a26ea06b1"
+  ],
+  "jefferson_al": [
+   "2026-00011511",
+   "2026-00011512"
+  ],
+  "kershaw_sc": [
+   "c056f0cbb4",
+   "dcc5aa36a2",
+   "9314d0fc88"
+  ],
+  "lee": [
+   "1037630"
+  ],
+  "madison_in": [
+   "2026-00004524"
+  ],
+  "maricopa": [
+   "G299858",
+   "G299856"
+  ],
+  "marshall_ia": [
+   "af34c63462"
+  ],
+  "mayes_ok": [
+   "26-001600"
+  ],
+  "milam": [
+   "4132"
+  ],
+  "nash_nc": [
+   "a678cb5d71"
+  ],
+  "orange": [
+   "26040396",
+   "26040398",
+   "26040397"
+  ],
+  "rock_island_il": [
+   "4c03b7353a",
+   "bd286ce8a7"
+  ],
+  "salt_lake_ut": [
+   "26058300",
+   "26058299"
+  ],
+  "san_juan": [
+   "D312754-20261216",
+   "D2003196-20261216",
+   "2026-00010305"
+  ],
+  "santa_rosa": [
+   "SRSO26JBN005656"
+  ],
+  "spokane": [
+   "260016403",
+   "260016402"
+  ],
+  "stephenson_il": [
+   "e9b19003b6"
+  ],
+  "sullivan_tn": [
+   "4a5c4a8aab"
+  ],
+  "sumter": [
+   "SCSO26JBN003732",
+   "SCSO26JBN003735"
+  ],
+  "tom_green": [
+   "467580"
+  ],
+  "whatcom": [
+   "74191",
+   "74190"
+  ]
+ }
+}

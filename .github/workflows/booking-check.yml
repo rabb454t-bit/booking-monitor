@@ -48,6 +48,23 @@ jobs:
         id: pull
         run: python3 state_sync.py pull
 
+      # If an earlier run posted bookings but could not save state to KV (e.g. KV daily write limit),
+      # the cached state from that run (plus posted_guard_seed.json) marks those bookings as seen,
+      # so they are not posted again.
+      - name: Restore state guard from Actions cache
+        if: steps.pull.outcome == 'success'
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .state_guard
+          key: booking-state-guard-${{ github.run_id }}
+          restore-keys: |
+            booking-state-guard-
+
+      - name: Merge state guard
+        if: steps.pull.outcome == 'success'
+        run: python3 state_sync.py merge-guard
+
       - name: Check bookings
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "dry-run" ]; then
@@ -59,6 +76,18 @@ jobs:
       - name: Push state to Cloudflare KV
         if: always() && steps.pull.outcome == 'success'
         run: python3 state_sync.py push
+
+      - name: Stage state guard
+        if: always() && steps.pull.outcome == 'success'
+        run: python3 state_sync.py stage-guard
+
+      - name: Save state guard to Actions cache
+        if: always() && steps.pull.outcome == 'success'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: .state_guard
+          key: booking-state-guard-${{ github.run_id }}
 
       - name: Run summary
         if: always()

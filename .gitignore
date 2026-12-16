@@ -16,3 +16,4 @@ placeholders/*.jpg
 *.bak*
 __pycache__/
 *.pyc
+.state_guard/

@@ -885,6 +885,17 @@ def main(argv: list[str] | None = None) -> int:
             selected = items[: max(1, args.limit)]
         else:
             selected = [i for i in items if i["id"] not in seen]
+            # Some county rosters list the same booking twice. Keep one entry per booking id so it is posted once.
+            unique: list[dict[str, Any]] = []
+            seen_now: set[str] = set()
+            for i in selected:
+                if i["id"] in seen_now:
+                    continue
+                seen_now.add(i["id"])
+                unique.append(i)
+            if len(unique) != len(selected):
+                print(f"\n[{slug}] {len(selected) - len(unique)} repeated listing(s) of the same booking skipped")
+            selected = unique
         res["new"] = len(selected) if not args.sample else 0
         silent: list[dict[str, Any]] = []
         if not args.sample and len(selected) > args.max_new:
