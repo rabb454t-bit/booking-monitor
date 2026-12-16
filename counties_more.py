@@ -258,6 +258,14 @@ def _nw_tables(html: str) -> list[tuple[list[str], list[list[str]]]]:
     return out
 
 
+def _with_nw_hold(status: str, texts: list[str]) -> str:
+    if not texts:
+        return status
+    from counties_mne import hold_flag  # lazy: counties_mne imports this module
+    note = hold_flag(*texts)
+    return f"{status} · {note}" if note else status
+
+
 def _newworld_fetcher(slug: str) -> Callable[..., list[dict[str, Any]]]:
     label, base, tz, source = NEWWORLD[slug]
     return make_newworld_fetcher(slug, label, base, tz, source)
@@ -265,8 +273,10 @@ def _newworld_fetcher(slug: str) -> Callable[..., list[dict[str, Any]]]:
 
 def make_newworld_fetcher(slug: str, label: str, base: str, tz: ZoneInfo, source: str,
                           cafile: str | None = None, loose_bno: bool = False,
-                          detail_bno: bool = False) -> Callable[..., list[dict[str, Any]]]:
-    """Generic New World fetcher; cafile adds an extra trusted CA (e.g. a missing intermediate) — verification stays strict."""
+                          detail_bno: bool = False, flag_holds: bool = False) -> Callable[..., list[dict[str, Any]]]:
+    """Generic New World fetcher; cafile adds an extra trusted CA (e.g. a missing intermediate) — verification stays strict.
+    flag_holds=True appends an ICE / USMS / federal hold note from BookingOrigin, the charge table's Arresting Agency column and
+    the charge text (off by default so older counties are unchanged)."""
     op = None
     if cafile:
         ctx = ssl.create_default_context()
@@ -301,10 +311,13 @@ def make_newworld_fetcher(slug: str, label: str, base: str, tz: ZoneInfo, source
                 continue
             released = bool(_nw_field(blk, "ReleaseDate"))
             charges, bond_total = [], money(_nw_field(blk, "TotalBondAmount").replace("$", ""))
+            hold_txt = [_nw_field(blk, "BookingOrigin")] if flag_holds else []
             for hs, rows in _nw_tables(blk):
                 if "Charge Description" in hs:
                     for r in rows:
                         d = dict(zip(hs, r))
+                        if flag_holds:
+                            hold_txt += [d.get("Arresting Agency", ""), d.get("Charge Description", "")]
                         desc = d.get("Charge Description", "").strip().lstrip("/ ").strip()
                         if desc:
                             cls = d.get("Crime Class", "").strip()
@@ -317,7 +330,7 @@ def make_newworld_fetcher(slug: str, label: str, base: str, tz: ZoneInfo, source
             items.append(make_item(
                 county=slug, county_label=label, source_label=source, raw_id=bno,
                 name=normalize_name(person["name"]), age=age, sex=sex, booked=booked, booked_text=None,
-                status=custody(released, bond_total), charges=charges,
+                status=_with_nw_hold(custody(released, bond_total), hold_txt), charges=charges,
                 charge_note=None if charges else "Charges not yet posted",
                 hydrate=download_photo, extra={"photo_url": photo, "_opener": op},
             ))
