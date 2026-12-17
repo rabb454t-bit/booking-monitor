@@ -1,6 +1,6 @@
 # booking-monitor
 
-Checks 189 public county jail booking rosters every 30 minutes and posts **new** bookings to the
+Checks 199 public county jail booking rosters every 30 minutes and posts **new** bookings to the
 🅿️ BONDING LIST Telegram channel. Runs on **GitHub Actions** (`.github/workflows/booking-check.yml`)
 with state and publishing handled by the **`booking-relay` Cloudflare Worker** — no Grok Bot usage.
 
@@ -37,14 +37,17 @@ GitHub Actions (self-chaining workflow_dispatch every ~30 min + cron */30 backup
   the run log ends with a `PHOTO REPORT`.
 
 ## Counties
-189 total. Adapters: `counties.py` (Lee, Polk, Orange, Iron, Bexar), `counties_more.py` (FL/GA/IN), `counties_tx.py` (TX),
+199 total. Adapters: `counties.py` (Lee, Polk, Orange, Iron, Bexar), `counties_more.py` (FL/GA/IN), `counties_tx.py` (TX),
 `counties_wc.py` (OR/WA/CA), `counties_mt.py` (AZ/NM), `counties_mwse.py` (Midwest/Southeast Zuercher + New World),
 `counties_mne.py` (BM-9: CO, MT, ME, NH Zuercher; KS WordPress + sheriff-platform rosters; Dickinson KS New World;
 Ada + Bonner ID; Salt Lake + Weber UT; Mayes + Oklahoma County OK),
 `counties_p300.py` (Push-to-300 batch 1: Will IL + Allen/Muskingum OH New World; Etowah/Escambia/Chilton AL,
 Lauderdale MS, Mississippi/Hempstead/Izard AR roster.php; New Hanover/Cabarrus/Alamance/Iredell/Union NC P2C; Alachua FL),
 `counties_p300b2.py` (Push-to-300 batch 2: 33 roster.php / inmate-roster counties in AL, AR, MO, MS, LA, IN;
-St. John the Baptist LA + Cass MO Zuercher; Houston, Douglas, Lumpkin, Toombs GA Zuercher, placeholder photos).
+St. John the Baptist LA + Cass MO Zuercher; Houston, Douglas, Lumpkin, Toombs GA Zuercher, placeholder photos),
+`counties_p300b3.py` (Push-to-300 batch 3: Madison AL inmate-roster + detail charges/holds; Arlington VA New World;
+Beauregard LA, Douglas WI, Cape Girardeau MO, Evangeline LA, Marion AL roster.php / inmate-roster; Warrick IN Zuercher;
+Taylor FL SmartWEB; Barry MO roster.php table layout).
 
 ## Manual run
 Actions → *Booking check* → *Run workflow* (`publish` or `dry-run`).
