@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Fetchers for County Scout's Push-to-300 Batch 4 (#205-#225).
 
+Cerro Gordo IA removed Dec 17, 2026: its portal answers HTTP 403 to GitHub Actions runners on every run (works elsewhere).
+
   * CentralSquare cloud portals (portal-<st>-<agency>.centralsquarecloud[gov].com, Zuercher's successor): East Baton Rouge LA,
-    Cleveland OK, Terrebonne LA, Marshall IN, Cerro Gordo IA, Williams ND, Assumption LA, Clinton IA, Lincoln MT.
+    Cleveland OK, Terrebonne LA, Marshall IN, Williams ND, Assumption LA, Clinton IA, Lincoln MT.
     Ported from county-scout adapters/centralsquare_cloud.py: GET /api/portal/config/xsrf_token (sets the XSRF-TOKEN cookie) ->
     GET /api/portal/inmates/init (page_config: columns/filters) -> POST /api/portal/inmates/load with X-CSRF-TOKEN + Referer/Origin.
     Records use the Zuercher schema, so charges / bonds / ICE-USMS flags reuse the counties_tx Zuercher helpers.
@@ -46,7 +48,6 @@ CSC_TABLE: list[tuple[str, str, str, ZoneInfo]] = [
     ("cleveland_ok", "Cleveland County, OK", "https://portal-ok-cleveland-so.centralsquarecloud.com", CENTRAL),
     ("terrebonne_la", "Terrebonne Parish, LA", "https://portal-la-terrebonne-911.centralsquarecloud.com", CENTRAL),
     ("marshall_in", "Marshall County, IN", "https://portal-in-marshall-so.centralsquarecloudgov.com", EASTERN),
-    ("cerro_gordo_ia", "Cerro Gordo County, IA", "https://portal-ia-cerrogordo-so.centralsquarecloud.com", CENTRAL),
     ("williams_nd", "Williams County, ND", "https://portal-nd-williams-so.centralsquarecloudgov.com", CENTRAL),
     ("assumption_la", "Assumption Parish, LA", "https://portal.la-assumption-so.centralsquarecloud.com", CENTRAL),
     ("clinton_ia", "Clinton County, IA", "https://portal.ia-clinton-so.centralsquarecloud.com", CENTRAL),

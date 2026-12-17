@@ -1,6 +1,6 @@
 # booking-monitor
 
-Checks 220 public county jail booking rosters every 30 minutes and posts **new** bookings to the
+Checks 253 public county jail booking rosters every 30 minutes and posts **new** bookings to the
 🅿️ BONDING LIST Telegram channel. Runs on **GitHub Actions** (`.github/workflows/booking-check.yml`)
 with state and publishing handled by the **`booking-relay` Cloudflare Worker** — no Grok Bot usage.
 
@@ -37,7 +37,7 @@ GitHub Actions (self-chaining workflow_dispatch every ~30 min + cron */30 backup
   the run log ends with a `PHOTO REPORT`.
 
 ## Counties
-220 total. Adapters: `counties.py` (Lee, Polk, Orange, Iron, Bexar), `counties_more.py` (FL/GA/IN), `counties_tx.py` (TX),
+253 total. Adapters: `counties.py` (Lee, Polk, Orange, Iron, Bexar), `counties_more.py` (FL/GA/IN), `counties_tx.py` (TX),
 `counties_wc.py` (OR/WA/CA), `counties_mt.py` (AZ/NM), `counties_mwse.py` (Midwest/Southeast Zuercher + New World),
 `counties_mne.py` (BM-9: CO, MT, ME, NH Zuercher; KS WordPress + sheriff-platform rosters; Dickinson KS New World;
 Ada + Bonner ID; Salt Lake + Weber UT; Mayes + Oklahoma County OK),
@@ -49,8 +49,10 @@ St. John the Baptist LA + Cass MO Zuercher; Houston, Douglas, Lumpkin, Toombs GA
 Beauregard LA, Douglas WI, Cape Girardeau MO, Evangeline LA, Marion AL roster.php / inmate-roster; Warrick IN Zuercher;
 Taylor FL SmartWEB; Barry MO roster.php table layout),
 `counties_p300b4.py` (Push-to-300 batch 4: 9 CentralSquare cloud portals - East Baton Rouge, Terrebonne, Assumption LA,
-Cleveland OK, Marshall IN, Cerro Gordo + Clinton IA, Williams ND, Lincoln MT; Limestone AL + Buffalo NE Zuercher;
-Faulkner, Hot Spring, Jefferson AR, Taney, Livingston, Morgan MO, Colbert AL roster; Ascension LA, Sebastian AR, Macon IL New World).
+Cleveland OK, Marshall IN, Clinton IA, Williams ND, Lincoln MT; Limestone AL + Buffalo NE Zuercher;
+Faulkner, Hot Spring, Jefferson AR, Taney, Livingston, Morgan MO, Colbert AL roster; Ascension LA, Sebastian AR, Macon IL New World),
+`counties_p300b5.py` (Push-to-300 batch 5: 13 Arkansas myr2m rosters incl. Craighead; 11 TX/LA Kologik rosters;
+9 GA/TX InterOp Web jail populations (no mugshots; Address never parsed - see `test_no_address.py`); Gallatin MT CentralSquare).
 
 ## Manual run
 Actions → *Booking check* → *Run workflow* (`publish` or `dry-run`).
