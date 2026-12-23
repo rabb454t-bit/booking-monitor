@@ -128,6 +128,20 @@ def safe_start_param(value: str, max_len: int = 64) -> str:
     return cleaned[:max_len]
 
 
+# Private Utah/Washington posts land in the owner's DM and never go through the channel claim flow,
+# so they get no "Booking Report" button. Add one: callback "brp" makes press-bot build the sheet
+# from the post's own caption (same as the button on claimed DM copies).
+OWNER_DM_CHAT_ID = "8296749144"
+
+
+def with_booking_report_button(markup: dict[str, Any] | None) -> dict[str, Any]:
+    rows = [list(r) for r in (markup or {}).get("inline_keyboard") or [] if isinstance(r, list)]
+    if any(isinstance(b, dict) and str(b.get("callback_data") or "").startswith("brp") for r in rows for b in r):
+        return {"inline_keyboard": rows}
+    rows.append([{"text": "\U0001F4C4 Booking Report", "callback_data": "brp"}])
+    return {"inline_keyboard": rows}
+
+
 def booking_reply_markup(booking_id: str | None, bot_username: str | None) -> dict[str, Any] | None:
     if not bot_username:
         return None
@@ -309,6 +323,8 @@ def publish_post(
     markup = reply_markup
     if markup is None:
         markup = booking_reply_markup(booking_id, cfg.get("bot_username"))
+    if str(dest).strip() == OWNER_DM_CHAT_ID:
+        markup = with_booking_report_button(markup)
     body: dict[str, Any] = {"chat_id": dest, "text": text}
     if photo_base64:
         body["photo_base64"] = photo_base64
