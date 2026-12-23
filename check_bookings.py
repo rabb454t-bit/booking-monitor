@@ -376,6 +376,27 @@ COUNTY_INFO.update(b3.INFO)
 COUNTY_INFO.update(b4.INFO)
 COUNTY_INFO.update(b5.INFO)
 PUBLISH_DELAY_SEC = 3.2  # stay well under Telegram's ~20 posts/min channel limit
+
+# ---- private routing (Dec 22 2026): Utah + Washington bookings go ONLY to the owner's private chat with the
+# press bot, never to the BONDING LIST channel. Routed by the county's state label ("..., UT" / "..., WA"), so
+# counties added later are covered too. Washington County, TX / IN end in ", TX" / ", IN" and are not affected.
+OWNER_DM_CHAT_ID = "8296749144"  # owner chat = first id of press-bot PRESS_ALLOWED_CHAT_IDS (GATE_OWNER_ID)
+PRIVATE_DM_STATES = frozenset({"UT", "WA"})
+
+
+def county_state(slug: str) -> str:
+    label = str((COUNTY_INFO.get(slug) or {}).get("label") or "")
+    m = re.search(r",\s*([A-Za-z]{2})\s*$", label)
+    return m.group(1).upper() if m else ""
+
+
+def is_private_dm_county(slug: str) -> bool:
+    return county_state(slug) in PRIVATE_DM_STATES
+
+
+def dest_chat_for(slug: str) -> str | None:
+    """Owner DM chat id for UT/WA counties; None = the default channel from config.json."""
+    return OWNER_DM_CHAT_ID if is_private_dm_county(slug) else None
 MAX_NEW_PER_COUNTY = 12  # flood guard: older extras are marked seen without posting
 MAX_NEW_PER_RUN = 45  # global cap across all counties, newest first; extras stay UNSEEN and post next run
 FETCH_WORKERS = 20  # counties fetched concurrently; publishing stays sequential
@@ -583,13 +604,35 @@ def _has_photo_echo(result: dict[str, Any]) -> bool:
     return bool(isinstance(r, dict) and r.get("photo"))
 
 
-def _send(text: str, b64: str, deep_id: str) -> dict[str, Any]:
+def _delivered_chat_id(result: dict[str, Any]) -> str | None:
+    """chat.id Telegram echoed for the sent message, if present in the relay response."""
+    tg = (result.get("body") or {}).get("telegram_result")
+    if not isinstance(tg, dict):
+        return None
+    for cand in (tg, tg.get("photo"), tg.get("message")):
+        if isinstance(cand, dict):
+            r = cand.get("result") if isinstance(cand.get("result"), dict) else cand
+            chat = r.get("chat") if isinstance(r, dict) else None
+            if isinstance(chat, dict) and chat.get("id") is not None:
+                return str(chat["id"])
+    return None
+
+
+def _send(text: str, b64: str, deep_id: str, chat_id: str | None = None) -> dict[str, Any]:
     """publish_post with one retry on Telegram flood-wait (429) / transient 5xx. Raises if it still fails."""
     for attempt in (1, 2):
         try:
-            result = publish_post(text=text, photo_base64=b64, booking_id=deep_id)
+            result = publish_post(text=text, photo_base64=b64, booking_id=deep_id, chat_id=chat_id)
             if not _publish_ok(result):
                 raise RuntimeError(f"relay did not confirm a photo message: {str(result.get('body'))[:200]}")
+            if chat_id:
+                # Private DM: a queued/held post or a delivery to any other chat is NOT a delivery to the owner.
+                body = result.get("body") or {}
+                if body.get("queued") or body.get("paused"):
+                    raise RuntimeError(f"DM to {chat_id} was queued, not delivered: {str(body)[:200]}")
+                got = _delivered_chat_id(result)
+                if got is not None and got != str(chat_id):
+                    raise RuntimeError(f"DM destination mismatch: wanted {chat_id}, Telegram delivered to {got}")
             return result
         except Exception as exc:  # noqa: BLE001
             msg = str(exc)
@@ -604,20 +647,23 @@ def _send(text: str, b64: str, deep_id: str) -> dict[str, Any]:
     raise RuntimeError("unreachable")
 
 
-def publish_item(item: dict[str, Any], *, no_photo: bool) -> tuple[dict[str, Any], str]:
+def publish_item(item: dict[str, Any], *, no_photo: bool, chat_id: str | None = None) -> tuple[dict[str, Any], str]:
     """Send one booking to /publish. ALWAYS a photo message: real mugshot if it is usable, else the
     sex-matched anonymous silhouette (guaranteed fallback). Mugshot URLs are fetched here, on the runner,
     and sent as bytes — the relay never hot-links and never degrades to a text-only post."""
     deep_id = f"{item['county']}_{item['id']}"
     if no_photo:
-        return publish_post(text=build_post(item), booking_id=deep_id), "text only"
+        result = publish_post(text=build_post(item), booking_id=deep_id, chat_id=chat_id)
+        if chat_id and not (isinstance(result.get("body"), dict) and result["body"].get("ok") is True and not result["body"].get("queued")):
+            raise RuntimeError(f"relay did not confirm the DM: {str(result.get('body'))[:200]}")
+        return result, "text only"
     sex = item.get("sex") or "unknown"
     b64 = item.get("image_b64")
     if not b64 and item.get("image_url"):
         b64 = _download_image_b64(str(item["image_url"]))
     if b64 and _telegram_accepts(b64):
         try:
-            result = _send(build_post(item, placeholder=False), b64, deep_id)
+            result = _send(build_post(item, placeholder=False), b64, deep_id, chat_id)
             PHOTO_STATS["mugshot"] += 1
             PHOTO_LOG.append(f"{deep_id}: mugshot" + ("" if _has_photo_echo(result) else " (no photo echo?)"))
             return result, "mugshot"
@@ -631,7 +677,7 @@ def publish_item(item: dict[str, Any], *, no_photo: bool) -> tuple[dict[str, Any
         PHOTO_LOG.append(f"{deep_id}: mugshot unusable -> placeholder")
     fb = resolve_photo_for_booking({"image": None, "sex": sex}, use_placeholder=True)
     try:
-        result = _send(build_post(item, placeholder=True), fb["photo_base64"], deep_id)
+        result = _send(build_post(item, placeholder=True), fb["photo_base64"], deep_id, chat_id)
     except Exception:
         PHOTO_STATS["failed"] += 1
         PHOTO_LOG.append(f"{deep_id}: placeholder FAILED (not posted; retried next run)")
@@ -944,6 +990,9 @@ def main(argv: list[str] | None = None) -> int:
         if not selected:
             print("No new bookings." if not res["deferred"] else "All new bookings deferred to next run (global cap).")
         posted_ok: list[dict[str, Any]] = []
+        dest = dest_chat_for(slug)
+        if dest and selected:
+            print(f"[{slug}] private routing: {county_state(slug)} -> owner DM {dest} (not the channel)")
         for index, item in enumerate(selected, start=1):
             photo = photo_for(item)
             print(f"--- {slug} post {index} of {len(selected)} ---")
@@ -951,9 +1000,10 @@ def main(argv: list[str] | None = None) -> int:
             print("")
             if publishing:
                 try:
-                    result, kind = publish_item(item, no_photo=args.no_photo)
+                    result, kind = publish_item(item, no_photo=args.no_photo, chat_id=dest)
                     posted_ok.append(item)
-                    print(f"Published {slug}_{item['id']} ({kind}) HTTP {result['http_status']}")
+                    where = f"owner DM {dest} (chat {_delivered_chat_id(result) or '?'})" if dest else "channel"
+                    print(f"Published {slug}_{item['id']} ({kind}) HTTP {result['http_status']} -> {where}")
                 except Exception as exc:  # noqa: BLE001
                     res["failed"] += 1
                     print(f"error: failed to publish {slug}_{item['id']}: {exc}", file=sys.stderr)
